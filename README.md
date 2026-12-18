@@ -1,8 +1,18 @@
-# Reusable Autonomous VTOL Vehicle — Guidance, Navigation, and Control (GNC)
+# Thrust-Vectored VTOL Vehicle — Guidance, Navigation, and Control (GNC)
 
-A comprehensive embedded firmware and Python toolset for Guidance, Navigation, and Control (GNC) of a VTOL vehicle/rocket enabling precise trajectory following through active control systems. This project implements advanced sensor fusion using IMU (MPU9250), GPS (u-blox), barometric altitude (BMP280), and Lidar measurements with Extended Kalman Filters to achieve soft and accurate landings on predetermined trajectories.
+A comprehensive embedded firmware and Python toolset for Guidance, Navigation, and Control (GNC) of a thrust-vectored VTOL vehicle, built as a B.E. thesis at Pulchowk Campus. It implements advanced sensor fusion using IMU (MPU9250), GPS (u-blox), barometric altitude (BMP280), and Lidar measurements with Extended Kalman Filters. The long-term goal is soft, accurate landing along a predetermined trajectory; see [Results](#results) for what has been tested so far.
 
 https://github.com/user-attachments/assets/915736a8-9bbe-4e83-aeb2-1a3086ffe436
+
+## Results
+
+- **Flight test:** takeoff to about 1.5 m.
+- **State estimation:** sensor fusion cut horizontal position noise by 96%; attitude estimation runs at 250 Hz on the flight computer.
+- **Control:** LQG attitude control designed from models found by system identification.
+- **MPC trajectory tracking:** simulation only, not flown.
+- **Landing:** the project's goal, not a demonstrated result.
+
+This branch (`pose`) contains the state-estimation firmware and Python visualization tools. PID, actuator and Lidar code is on the [`main`](https://github.com/sakar111/Reusable-Autonomous-VTOL-Vehicle/tree/main) branch. The LQG and MPC sections below describe the theory and design; their code is not in this repository.
 
 ## Executive Summary
 
@@ -15,10 +25,10 @@ This project aims to implement GNC control algorithms on an Electric Ducted Fan 
 - Develop and implement advanced guidance, navigation, and control algorithms for precise trajectory following
 - Fuse multi-sensor data (IMU, GPS, barometer, Lidar) for robust state estimation
 - Implement attitude determination using extended Kalman filters and quaternion representations
-- Design and validate control systems (PID, LQG, MPC) for trajectory control
-- Enable soft and precise landing on planetary surfaces through active control
+- Design control systems (PID, LQG, MPC) for trajectory control
+- Work toward soft and precise landing through active control
 
-### Applications
+### Potential Applications
 - **Interplanetary missions**: Precise soft landings overcoming parachute drift challenges
 - **Payload delivery systems**: Efficient and cost-effective delivery platforms
 - **UAVs and drones**: Enhanced autonomous navigation and control
@@ -313,6 +323,8 @@ Combines LQR with Kalman filter state estimation for stochastic systems:
 
 #### Model Predictive Control (MPC)
 
+*Simulation only: MPC was not run on the vehicle.*
+
 MPC uses a model of the system to predict future behavior and optimize control inputs over a prediction horizon:
 
 **Optimal Control Problem (OCP):**
@@ -465,7 +477,7 @@ Body-frame acceleration (from MPU)
 Desired trajectory reference
 Estimated state (from EKF)
                  ↓
-        Control law (PID/LQR/MPC)
+        Control law (MPC in simulation only)
                  ↓
         Calculate required thrust & gimbal angle
                  ↓
@@ -584,7 +596,7 @@ Average first 50 GPS fixes to establish NED reference frame origin. All subseque
 - A BMP280 barometer provides altitude measurements.
 - Barometric altitude is sampled on the GPS update cycle for consistency.
 - Vertical velocity is computed from successive barometric altitude differences.
-- **Enhanced precision landing**: Lidar provides altitude when < 12m above ground.
+- **Near-ground altitude**: Lidar provides altitude when < 12m above ground.
 
 ### Position EKF (POS_EKF)
 - Inputs include orientation `q` and body-frame accelerations `[ax, ay, az]`.
@@ -617,7 +629,7 @@ Average first 50 GPS fixes to establish NED reference frame origin. All subseque
 - **MPU9250** IMU: I2C default address `0x68`
 - **u-blox NEO-M8N** GPS: UART on `Serial1`
 - **BMP280** Barometer: I2C address `0x77`
-- **TFmini Lidar**: UART on `Serial2` (optional, for precision landing)
+- **TFmini Lidar**: UART on `Serial2` (optional, for near-ground altitude)
 - **NRF24L01** 2.4 GHz Radio: SPI with CE=9, CSN=10 (optional)
 
 ### Power Supplies
@@ -708,7 +720,7 @@ void loop() {
     sendTelemetry(q, x);
   }
   
-  // Example: control law (LQR/PID/MPC)
+  // Example: your control law (not included in this branch)
   controlAndActuate(q, x);
 }
 ```
