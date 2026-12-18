@@ -1,18 +1,34 @@
 # Thrust-Vectored VTOL Vehicle — Guidance, Navigation, and Control (GNC)
 
-A comprehensive embedded firmware and Python toolset for Guidance, Navigation, and Control (GNC) of a thrust-vectored VTOL vehicle, built as a B.E. thesis at Pulchowk Campus. It implements advanced sensor fusion using IMU (MPU9250), GPS (u-blox), barometric altitude (BMP280), and Lidar measurements with Extended Kalman Filters. The long-term goal is soft, accurate landing along a predetermined trajectory; see [Results](#results) for what has been tested so far.
+A comprehensive embedded firmware and Python toolset for Guidance, Navigation, and Control (GNC) of a thrust-vectored VTOL vehicle, built as a B.E. thesis at Pulchowk Campus. It implements advanced sensor fusion using IMU (MPU9250), GPS (u-blox), and barometric altitude (BMP280) with Extended Kalman Filters. The long-term goal is soft, accurate landing along a predetermined trajectory; see [Results](#results) for what has been tested so far.
 
 https://github.com/user-attachments/assets/915736a8-9bbe-4e83-aeb2-1a3086ffe436
 
 ## Results
 
-- **Flight test:** takeoff to about 1.5 m.
-- **State estimation:** sensor fusion cut horizontal position noise by 96%; attitude estimation runs at 250 Hz on the flight computer.
-- **Control:** LQG attitude control designed from models found by system identification.
-- **MPC trajectory tracking:** simulation only, not flown.
-- **Landing:** the project's goal, not a demonstrated result.
+These results are from the [2023 B.E. thesis](https://elibrary.tucl.edu.np/JQ99OgQIizUxyjI9nB0on9OyLkqsGIf4/api/core/bitstreams/50768bc5-b571-4bc2-9ae1-6c3d998d0251/content):
 
-This branch (`pose`) contains the state-estimation firmware and Python visualization tools. PID, actuator and Lidar code is on the [`main`](https://github.com/sakar111/Reusable-Autonomous-VTOL-Vehicle/tree/main) branch. The LQG and MPC sections below describe the theory and design; their code is not in this repository.
+- **Flight test:** with LQG attitude control and a thrust-vectoring nozzle, the vehicle took off and reached about 1.5 m. Landing was not achieved; the likely cause was the lack of yaw control. A later version used vanes to control yaw.
+- **Position estimation:** stationary test, Table 5.2: GPS std 16.3 m N / 11.7 m E → EKF 0.55 m / 0.40 m. This is the thesis filter, not the later one on the `pose` branch.
+- **Yaw control:** PID with vanes, in simulation and on the vehicle.
+- **System identification:** ARX, ARMAX and subspace (MOESP) models compared; the subspace model matched the vehicle's behavior best.
+- **MPC:** simulation only, with a simplified model. Multiple shooting ran about 20× faster than single shooting.
+
+The code for the LQG flight, the system identification and the MPC simulations is not in this repository. See the thesis for the methods and results.
+
+**Team (B.E. thesis, 2023):** Sakar Pathak (flight computer, firmware, state estimation, modeling, control), Samundra Acharya, Shreejan Singh Silwal, Swayam Dhakal. Supervisor: Dr. Nanda Bikram Adhikari.
+
+## Branches
+
+| Branch | Contents |
+|---|---|
+| [`pose`](https://github.com/sakar111/Reusable-Autonomous-VTOL-Vehicle/tree/pose) (default) | Latest work, done after the thesis: attitude EKF and position EKF (IMU, GPS, barometer) on Teensy, with Python visualization |
+| [`thesis-2023-flight-code`](https://github.com/sakar111/Reusable-Autonomous-VTOL-Vehicle/tree/thesis-2023-flight-code) | 2023 thesis flight code (PID yaw control with vanes, PRBS system-ID tests). Also has the Madgwick attitude filter and Lidar driver |
+| [`AHRS_EKF_C++`](https://github.com/sakar111/Reusable-Autonomous-VTOL-Vehicle/tree/AHRS_EKF_C++) | Attitude-only EKF on Teensy, an earlier step toward `pose` |
+| [`python_ahrs`](https://github.com/sakar111/Reusable-Autonomous-VTOL-Vehicle/tree/python_ahrs) | Attitude EKF prototype in Python, run on recorded data |
+| [`calibration`](https://github.com/sakar111/Reusable-Autonomous-VTOL-Vehicle/tree/calibration) | Magnetometer hard-iron and soft-iron calibration |
+
+The rest of this README describes the `pose` branch and the theory behind the project.
 
 ## Executive Summary
 
@@ -23,7 +39,7 @@ This project aims to implement GNC control algorithms on an Electric Ducted Fan 
 
 ### Key Objectives
 - Develop and implement advanced guidance, navigation, and control algorithms for precise trajectory following
-- Fuse multi-sensor data (IMU, GPS, barometer, Lidar) for robust state estimation
+- Fuse multi-sensor data (IMU, GPS, barometer) for robust state estimation
 - Implement attitude determination using extended Kalman filters and quaternion representations
 - Design control systems (PID, LQG, MPC) for trajectory control
 - Work toward soft and precise landing through active control
@@ -92,7 +108,7 @@ The Teensy 4.1 offers significantly higher performance for real-time control app
 - Built-in data logger (16 hours storage)
 - UART interface at configurable baud rates
 
-**TFmini Lidar: Laser Distance Measurement**
+**TFmini Lidar: Laser Distance Measurement** (used on the `thesis-2023-flight-code` branch only)
 - Measurement range: up to 12 meters
 - Resolution: 5 mm
 - Field of view: 2.3 degrees
@@ -192,7 +208,6 @@ $$\mathbf{x}_{pos} = [p_N, p_E, p_D, v_N, v_E, v_D, a_N, a_E, a_D]^T$$
 **Measurement Updates:**
 - GPS position (when available at 10 Hz)
 - Barometric altitude (fused with GPS altitude)
-- Lidar altitude when altitude < 12 m
 - Velocity estimates from successive GPS positions
 
 #### Madgwick Filter (Complementary Alternative)
@@ -395,38 +410,21 @@ Reusable-Autonomous-VTOL-Vehicle/
 │   └── Arduino/
 │       └── libraries/
 │           └── major_project/          # Main firmware library
-│               ├── MPU9250/            # IMU sensor interface
-│               │   ├── MPU9250.cpp
-│               │   └── MPU9250.h
-│               ├── ahrs_ekf/           # Attitude estimation filter
-│               │   ├── ahrs_ekf.cpp
-│               │   └── ahrs_ekf.h
-│               ├── pos_ekf/            # Position estimation filter
-│               │   ├── pos_ekf.cpp
-│               │   └── pos_ekf.h
-│               ├── mpu_pose_ekf/       # Combined filter wrapper
-│               │   ├── mpu_pose_ekf.cpp
-│               │   └── mpu_pose_ekf.h
-│               ├── gps/                # GPS module interface
-│               │   ├── gps.cpp
-│               │   └── gps.h
-│               ├── bmp/                # Barometer interface
-│               │   ├── bmp.cpp
-│               │   └── bmp.h
-│               ├── nrf/                # NRF24L01 telemetry
-│               │   ├── nrf.cpp
-│               │   └── nrf.h
-│               ├── python_ahrs/        # Python visualization tools
-│               │   ├── ekf_ahrs.py      # Attitude visualization
-│               │   ├── position.py      # Trajectory visualization
+│               ├── MPU9250.cpp / .h        # IMU driver
+│               ├── ahrs_ekf.cpp / .h       # Attitude EKF
+│               ├── pos_ekf.cpp / .h        # Position EKF
+│               ├── mpu_pose_ekf.cpp / .h   # Combines sensors and both filters
+│               ├── gps.cpp / .h            # GPS (UBX NAV-PVT) parser
+│               ├── bmp.cpp / .h            # Barometer
+│               ├── nrf.cpp / .h            # NRF24L01 telemetry
+│               ├── python_ahrs/
+│               │   ├── ekf_ahrs.py         # Attitude visualization
+│               │   ├── position.py         # Trajectory visualization
 │               │   ├── run_ekf_ahrs.bat
 │               │   ├── run_position.bat
-│               │   └── config/
-│               │       └── config.prc
-│               ├── teensy_examples/    # Reference implementation
-│               │   └── ahrs_quat/
-│               │       └── ahrs_quat.ino
-│               └── readme.txt          # Legacy documentation
+│               │   └── config/config.prc
+│               ├── teensy_examples/ahrs_quat/ahrs_quat.ino  # Needs mpu_ahrs_ekf.h (AHRS_EKF_C++ branch)
+│               └── readme.txt
 ```
 
 ### Data Flow & Processing Pipeline
@@ -596,7 +594,6 @@ Average first 50 GPS fixes to establish NED reference frame origin. All subseque
 - A BMP280 barometer provides altitude measurements.
 - Barometric altitude is sampled on the GPS update cycle for consistency.
 - Vertical velocity is computed from successive barometric altitude differences.
-- **Near-ground altitude**: Lidar provides altitude when < 12m above ground.
 
 ### Position EKF (POS_EKF)
 - Inputs include orientation `q` and body-frame accelerations `[ax, ay, az]`.
@@ -629,7 +626,7 @@ Average first 50 GPS fixes to establish NED reference frame origin. All subseque
 - **MPU9250** IMU: I2C default address `0x68`
 - **u-blox NEO-M8N** GPS: UART on `Serial1`
 - **BMP280** Barometer: I2C address `0x77`
-- **TFmini Lidar**: UART on `Serial2` (optional, for near-ground altitude)
+- **TFmini Lidar**: UART on `Serial2` (`thesis-2023-flight-code` branch only)
 - **NRF24L01** 2.4 GHz Radio: SPI with CE=9, CSN=10 (optional)
 
 ### Power Supplies
@@ -683,8 +680,8 @@ Average first 50 GPS fixes to establish NED reference frame origin. All subseque
      - Ensure `Wire` and `SPI` are available (usually included)
 
 4. **Set up header paths:**
-   - Ensure your project sketch can find `ahrs_ekf.h`, `pos_ekf.h`, etc.
-   - Or use the provided `teensy_examples/ahrs_quat/ahrs_quat.ino` as a template
+   - Include `mpu_pose_ekf.h` in your sketch and start from the `setup()` and `loop()` code below
+   - `teensy_examples/ahrs_quat/ahrs_quat.ino` does not compile on this branch: it needs `mpu_ahrs_ekf.h`, which is on the `AHRS_EKF_C++` branch
 
 ### Sensor Initialization
 
